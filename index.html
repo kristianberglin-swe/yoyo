@@ -93,15 +93,45 @@ textarea,#find{box-sizing:border-box;width:100%;background:#09081a;color:white;b
 }
 @media(orientation:landscape) and (max-width:1000px){#board{left:1vw;width:26vw;padding:7px;max-height:71vh;font-size:12px}}
 </style>
-<main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><div id="tools"><button id="manage">+ Elevlista</button><label><input id="showPB" type="checkbox"> Visa rekord</label></div><button id=full>⛶ Helskärm</button></header><aside id="board" hidden>
+<style>
+header>div:first-child{top:5vh;bottom:auto}
+#dock{position:fixed;bottom:3vh;left:2vw;width:29vw;max-height:68vh;background:#100e25f5;border:1px solid #625477;box-shadow:0 6px 26px #10071e77;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+#fold{width:100%;text-align:left;background:#262242;color:#ffcc38;font-weight:900;font-size:1.13em;letter-spacing:.04em;text-transform:uppercase;font-style:italic;transform:none;border:0;border-radius:0;padding:.74em}
+#arrow{float:right}
+#drawer:not([hidden]){display:flex;flex-direction:column;min-height:0}
+#tools{margin:0;padding:10px 12px;justify-content:space-between;flex-wrap:wrap}
+#board{position:static;width:auto;min-height:0;border:none;border-radius:0;padding:0 12px 10px;margin:0;box-shadow:none;background:none;max-height:none}
+#active{font-size:.84em;color:#baaed6}
+#notice{font-size:1.16em;flex-shrink:0;max-height:14vh}
+#jump{color:#ffcc38;font-size:.86em;padding:.6em 1em}
+#levels{width:min(96vw,640px)}
+#choices{max-height:60dvh;overflow:auto}
+.pick{display:grid;grid-template-columns:4.7em repeat(8,1fr);align-items:center;gap:4px;padding:6px 0;border-top:1px solid #403c55}
+.pick button{padding:10px 0;transform:none}
+.pick button.current{background:#ffcc38;color:#111126}
+.pick button:hover{border-color:#ffcc38}
+.pick small{font-size:.65em;letter-spacing:0;margin-top:3px}
+@media(max-width:850px) and (orientation:portrait),(max-width:700px){
+#dock{position:relative;inset:auto;width:100%;margin:1vh 0 3vh;max-height:48vh}
+header>div:first-child{top:10vh}
+#levels{padding:12px}
+.pick{font-size:14px;gap:2px;grid-template-columns:4em repeat(8,1fr)}
+}
+@media(orientation:landscape) and (min-width:701px) and (max-width:1000px){#dock{width:27vw;left:1vw}#tools{padding:5px;gap:3px}}
+</style><main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><button id="jump">↗ Nivålista</button><button id=full>⛶ Helskärm</button></header><div id="dock"><button id="fold" aria-expanded="true" aria-controls="drawer">Elevrekord <em id="arrow">▾</em></button>
+<div id="drawer"><div id="tools"><button id="manage">+ Redigera</button><label><input id="showPB" type="checkbox"> Visa rekord</label></div>
+<aside id="board" hidden>
 <h3 id="active"></h3>
 <div id="notice" role="status"></div>
 <button id="undo" hidden></button>
 <input type="search" id="find" placeholder="Sök elev…" aria-label="Sök löpare">
 <div id="runners"></div>
-</aside>
+</aside></div></div>
+<dialog id="levels"><div class="row"><h2>Nivålista</h2><button id="cancelJump">Stäng ×</button></div>
+<p>Välj intervall för att hoppa till startsignalen. Om testet är pausat trycker du sedan på Fortsätt.</p>
+<div id="choices"></div></dialog>
 <dialog id="editor">
-<div class="row"><h2>Personliga rekord</h2><button id="closeList">Klar ×</button></div>
+<div class="row"><h2>Elevrekord</h2><button id="closeList">Klar ×</button></div>
 <p>Skriv namn och rekord i meter, en elev per rad. Du kan också klistra in två kolumner från Google Kalkylark. Använd olika namn för elever med samma förnamn.</p>
 <textarea id="names" rows="4" placeholder="Alex 800&#10;Kim 1 200&#10;Sam 960" aria-label="Namn och tidigare rekord"></textarea>
 <div class="row"><button id="add">Lägg till / uppdatera</button><button id="clearList">Rensa lista</button></div>
@@ -185,6 +215,40 @@ $('clearList').onclick=()=>{if(confirm('Rensa alla namn och rekord?')){people.cl
 $('showPB').onchange=()=>{if($('showPB').checked&&!people.size)$('manage').click();renderRecords()}
 $('find').oninput=renderRecords
 $('undo').onclick=()=>{stopped.pop();$('find').value='';renderRecords()}
+$('fold').onclick=()=>{
+ $('drawer').hidden=!$('drawer').hidden
+ $('fold').setAttribute('aria-expanded',String(!$('drawer').hidden))
+ $('arrow').textContent=$('drawer').hidden?'▴':'▾'
+}
+function seekInterval(i){
+ stopVoice()
+ a.currentTime=rows[i][3]-106.28+.001
+ $('levels').close()
+ draw()
+}
+$('cancelJump').onclick=()=>$('levels').close()
+$('jump').onclick=()=>{
+ const choices=$('choices')
+ choices.replaceChildren()
+ let line,selected
+ rows.forEach(([level,rep],i)=>{
+ if(rep===1){
+ line=document.createElement('div');line.className='pick'
+ const title=document.createElement('div')
+ title.innerHTML=level+'<small>'+fmt(i*40)+' m</small>'
+ line.append(title);choices.append(line)
+ }
+ const btn=document.createElement('button')
+ btn.textContent=rep
+ btn.title='Nivå '+level+', intervall '+rep+' · '+fmt(i*40)+' m avklarat'
+ btn.setAttribute('aria-label',btn.title)
+ if(i===Math.min(last,113)){btn.className='current';selected=btn}
+ btn.onclick=()=>seekInterval(i)
+ line.append(btn)
+ })
+ $('levels').showModal()
+ selected?.scrollIntoView({block:'center'})
+}
 function draw(){
 let t=a.ended?2024:a.currentTime+106.28,k=rows.filter(r=>r[5]<=t).length,[l,j,n,s,m,e]=rows[Math.min(k,113)],end=k===114,wait=t<s,back=t>=m,paused=a.paused&&a.currentTime>0&&!end
 recordTick(k,t)
