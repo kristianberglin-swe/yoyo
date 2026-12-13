@@ -122,11 +122,18 @@ header>div:first-child{top:10vh}
 #runners .person small{color:#61e5ff;font-size:.92em;line-height:1.25}
 #runners .winner small{color:#ffcf42}
 #runners .winner{background:linear-gradient(90deg,#ffcf420d,transparent)}
-</style><main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><button id="jump">↗ Nivålista</button><button id=full>⛶ Helskärm</button></header><div id="dock"><button id="fold" aria-expanded="true" aria-controls="drawer">Elevrekord <em id="arrow">▾</em></button>
+</style><style>
+.remaining{display:flex;align-items:baseline;justify-content:center;gap:.22em;font-size:min(4.333vw,6.667vh);line-height:1.04;font-weight:800;letter-spacing:-.045em;color:#e3eaf7;white-space:nowrap;margin-top:1.5vh}
+.remaining .until{color:#bdcbe1;font-size:.71em;letter-spacing:-.03em}
+#openLog{display:inline-block;text-decoration:none;background:#29243f;border:1px solid #514969;border-radius:8px;transform:skew(-5deg);padding:.6em .8em;color:white;font-size:.86em;font-weight:800}
+#openLog:hover{background:#463c61}
+@media(max-width:850px) and (orientation:portrait){.remaining{font-size:min(7vw,4.333vh)}}
+@media(max-width:500px){header{gap:4px}#openLog,#jump,#full{padding:.55em .5em;font-size:.8em}}
+</style><main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><a id="openLog" href="YoYo-Protokoll.pdf" target="_blank" rel="noopener">Protokoll ↗</a><button id="jump">↗ Nivålista</button><button id=full>⛶ Helskärm</button></header><div id="dock"><button id="fold" aria-expanded="true" aria-controls="drawer">Elevrekord <em id="arrow">▾</em></button>
 <div id="drawer"><div id="tools"><button id="manage">+ Redigera</button><label><input id="showPB" type="checkbox"> Visa rekord</label></div>
 <aside id="board" hidden>
 <h3 id="active"></h3>
-<div id="notice" role="status"></div>
+<div id="notice" hidden role="status"></div>
 <button id="undo" hidden></button>
 <input type="search" id="find" placeholder="Sök elev…" aria-label="Sök löpare">
 <div id="runners"></div>
@@ -144,7 +151,7 @@ header>div:first-child{top:10vh}
 <div id="entries"></div>
 </dialog>
 
-<div class=score><label>Avklarad sträcka</label><b id=meters></b><div class=remaining><span id=left></span> m kvar · <span id=time></span> till mål</div></div><section><div class=grid><div><label>Nivå</label><b id=level></b></div><div class=center><div id=phase></div><b id=count></b></div><div><label>Intervall</label><b id=rep></b></div></div>
+<div class=score><label>Avklarad sträcka</label><b id=meters></b><div class=remaining><span id=left></span> m kvar<span class="until">· <span id=time></span> till mål</span></div></div><section><div class=grid><div><label>Nivå</label><b id=level></b></div><div class=center><div id=phase></div><b id=count></b></div><div><label>Intervall</label><b id=rep></b></div></div>
 <div class=lane><div id=dot></div></div><div class=row><small>Start / Mål</small><small>Vänd vid 20 m</small></div></section>
 <div id=bar></div><div class=row><div id=done></div><div>Mål · Nivå 14,5 · 6/6</div></div>
 <footer><button id=play>▶ Starta testet</button><button id=reset>↺ Återställ</button></footer><label style="margin-top:12px;cursor:pointer"><input id=enabled type=checkbox checked> Röst under vilan</label><div id="mixbar" style="display:flex;justify-content:center;align-items:center;gap:10px;margin:12px auto;flex-wrap:wrap;font-size:.86em"><label><input id="musicOn" type="checkbox" checked> Musikmix</label><input type="range" min="0" max="100" value="60" aria-label="Musikvolym" id="mixVolume"><output id="pct">60 %</output></div><p id=err></p></main>
@@ -196,11 +203,7 @@ function entries(){$('entries').replaceChildren(...Array.from(people.values(),p=
 function summary(list,d,celebrate){
  const wins=list.filter(p=>p.pb<d&&p.pb>=d-40)
  if(celebrate&&wins.length)return [wins.map(p=>p.name+' har slagit sitt rekord!').join('\n'),true]
- const near=list.filter(p=>p.pb>=d&&p.pb-d<=80)
- if(!near.length)return [list.length?'Inga rekord inom 80 m':'Inga aktiva löpare',false]
- const target=near[0].pb
- const names=near.filter(p=>p.pb===target).map(p=>p.name).join(', ')
- return [names+' · '+fmt(target)+' m\n'+(target>d?(target-d)+' m kvar till rekordet':d===4560?'Rekordet tangerat!':'Tangerat! Nästa intervall ger nytt rekord.'),false]
+ return ['',false]
 }
 function renderRecords(){
  countdowns.clear()
@@ -210,11 +213,11 @@ function renderRecords(){
  const list=[...people.values()].filter(p=>!stopped.includes(p.key)).sort((a,b)=>(a.pb<distance)-(b.pb<distance)||a.pb-b.pb)
  $('active').textContent='Rekord · '+list.length+' aktiva'
  const [message,win]=summary(list,distance,winUntil>0)
- $('notice').textContent=message;$('notice').className=win?'win':''
+ $('notice').hidden=!win;$('notice').textContent=message;$('notice').className=win?'win':''
  $('undo').hidden=!stopped.length
  $('undo').textContent='↶ Ångra · '+(people.get(stopped.at(-1))?.name||'')
  const q=keyOf($('find').value.trim())
- $('runners').replaceChildren(...list.filter(p=>p.key.includes(q)).map(p=>rowFor(p,false)))
+ $('runners').replaceChildren(...list.filter(p=>q?p.key.includes(q):list.length<=5||p.pb>=distance).slice(0,5).map(p=>rowFor(p,false)))
 }
 function restartRecords(){stopped.length=0;winUntil=-1;distance=0;previousTime=0;$('find').value='';renderRecords()}
 function recordTick(k,t){
@@ -325,4 +328,5 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'Avsluta helskärm':'⛶ Helskärm'
 if(!document.fullscreenEnabled)$('full').hidden=true
 draw()
+
 </script></html>
