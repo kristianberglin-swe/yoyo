@@ -60,7 +60,56 @@ main{font-size:12px;width:65%}body:before{width:31%}
 button{padding:.5em}strong{font-size:6vw}header small{font-size:.85vw}
 }
 </style>
-<main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><button id=full>⛶ Helskärm</button></header>
+<style>
+[hidden]{display:none!important}
+#tools{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:.95em}
+#tools label{display:flex;align-items:center;color:white;gap:5px;cursor:pointer}
+#tools input{width:19px;height:19px}
+#manage{padding:.52em .75em;color:#ffcf48}
+#board,dialog{background:#121027f5;border:1px solid #625477;border-radius:16px;box-shadow:0 12px 40px #08032066;color:white;padding:14px}
+#board{position:fixed;top:3vh;left:2vw;width:29vw;max-height:68vh;display:flex;flex-direction:column;z-index:3;font-size:clamp(14px,1.15vw,23px)}
+#board h3,dialog h2{color:#ffcc38;margin:0;font-style:italic;text-transform:uppercase}
+#notice{font-size:1.28em;line-height:1.2;color:#57e7ff;padding:.5em 0;max-height:22vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-line}
+#notice.win{color:#ffda4d}
+#runners,#entries{overflow:auto;min-height:0;overscroll-behavior:contain}
+.person{display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #413857;padding:6px 0}
+.person div{overflow-wrap:anywhere}
+.person small{letter-spacing:0;text-transform:none;margin-top:3px}
+#board button,dialog button{font-size:.87em;padding:.6em;transform:none;white-space:nowrap}
+.person button{color:#ffced8;background:#482039;border-color:#873650}
+#undo{color:#ffdb53;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+dialog{width:min(94vw,560px);max-height:90dvh;padding:22px;font-size:16px}
+dialog::backdrop{background:#07051ac9}
+dialog p{font-weight:400;line-height:1.4;color:#d4d2ec}
+#entries{max-height:28vh;margin-top:14px}
+textarea,#find{box-sizing:border-box;width:100%;background:#09081a;color:white;border:1px solid #655e81;border-radius:8px;font:inherit;padding:9px;margin:6px 0}
+#add{background:#ffcc38;color:#160d25}
+#issue{color:#ffa9be}
+@media(max-width:850px) and (orientation:portrait),(max-width:700px){
+#board{position:relative;inset:auto;width:100%;max-height:34vh;margin:12px 0;padding:10px}
+#notice{max-height:11vh}
+#tools{background:#110d26e8;padding:4px;border-radius:10px}
+#tools label{letter-spacing:0}
+}
+@media(orientation:landscape) and (max-width:1000px){#board{left:1vw;width:26vw;padding:7px;max-height:71vh;font-size:12px}}
+</style>
+<main><header><div><strong>YO-YO</strong><small>Fribergaskolan · Konditionstest 1</small></div><div id="tools"><button id="manage">+ Elevlista</button><label><input id="showPB" type="checkbox"> Visa rekord</label></div><button id=full>⛶ Helskärm</button></header><aside id="board" hidden>
+<h3 id="active"></h3>
+<div id="notice" role="status"></div>
+<button id="undo" hidden></button>
+<input type="search" id="find" placeholder="Sök elev…" aria-label="Sök löpare">
+<div id="runners"></div>
+</aside>
+<dialog id="editor">
+<div class="row"><h2>Personliga rekord</h2><button id="closeList">Klar ×</button></div>
+<p>Skriv namn och rekord i meter, en elev per rad. Du kan också klistra in två kolumner från Google Kalkylark. Använd olika namn för elever med samma förnamn.</p>
+<textarea id="names" rows="4" placeholder="Alex 800&#10;Kim 1 200&#10;Sam 960" aria-label="Namn och tidigare rekord"></textarea>
+<div class="row"><button id="add">Lägg till / uppdatera</button><button id="clearList">Rensa lista</button></div>
+<div id="issue" role="alert"></div>
+<p>Listan finns bara medan sidan är öppen. Samma namn uppdaterar rekordet. Under testet tar ”Slutat” bort eleven från pågående lopp. Återställ startar om med hela listan.</p>
+<div id="entries"></div>
+</dialog>
+
 <div class=score><label>Avklarad sträcka</label><b id=meters></b><div class=remaining><span id=left></span> m kvar · <span id=time></span> till mål</div></div><section><div class=grid><div><label>Nivå</label><b id=level></b></div><div class=center><div id=phase></div><b id=count></b></div><div><label>Intervall</label><b id=rep></b></div></div>
 <div class=lane><div id=dot></div></div><div class=row><small>Start / Mål</small><small>Vänd vid 20 m</small></div></section>
 <div id=bar></div><div class=row><div id=done></div><div>Mål · Nivå 14,5 · 6/6</div></div>
@@ -74,8 +123,71 @@ const voice=$('voice'),enabled=$('enabled')
 let spoken=-1, last=-1
 function stopVoice(){voice.pause();spoken=-1}
 enabled.onchange=()=>{if(!enabled.checked)stopVoice()}
+const people=new Map(), stopped=[],keyOf=x=>x.toLocaleLowerCase('sv-SE')
+let distance=0,winUntil=-1,previousTime=0
+function parseNames(raw){
+ const batch=[]
+ for(const line of raw.trim().split(/\r?\n/)){
+ if(!line.trim())continue
+ const m=line.trim().match(/^(.+?)[\s,;]+(\d{1,4}(?:[ \u00a0\u202f]\d{3})?)\s*m?$/i)
+ if(!m||!m[1].trim())throw Error('Kontrollera raden '+line)
+ const name=m[1].trim(),pb=Number(m[2].replace(/\s/g,''))
+ if(pb>4560)throw Error('Max 4 560 m för '+name)
+ batch.push({name,pb,key:keyOf(name)})
+ }
+ return batch
+}
+function rowFor(p,edit){
+ const row=document.createElement('div'),info=document.createElement('div'),label=document.createElement('small'),btn=document.createElement('button')
+ row.className='person';info.textContent=p.name
+ label.textContent=fmt(p.pb)+' m'+(edit?'':distance>p.pb?' · Slaget ✓':distance===p.pb?' · Tangerat':'')
+ info.append(label);btn.textContent=edit?'Ta bort':'Slutat'
+ btn.setAttribute('aria-label',btn.textContent+' – '+p.name)
+ btn.onclick=()=>{if(edit){people.delete(p.key);for(let i=stopped.length-1;i>=0;i--)if(stopped[i]===p.key)stopped.splice(i,1);entries()}else{stopped.push(p.key);$('find').value=''}renderRecords()}
+ row.append(info,btn);return row
+}
+function entries(){$('entries').replaceChildren(...Array.from(people.values(),p=>rowFor(p,true)))}
+function summary(list,d,celebrate){
+ const wins=list.filter(p=>p.pb<d&&p.pb>=d-40)
+ if(celebrate&&wins.length)return [wins.map(p=>p.name+' har slagit sitt rekord!').join('\n'),true]
+ const near=list.filter(p=>p.pb>=d&&p.pb-d<=80)
+ if(!near.length)return [list.length?'Inga rekord inom 80 m':'Inga aktiva löpare',false]
+ const target=near[0].pb
+ const names=near.filter(p=>p.pb===target).map(p=>p.name).join(', ')
+ return [names+' · '+fmt(target)+' m\n'+(target>d?(target-d)+' m kvar till rekordet':d===4560?'Rekordet tangerat!':'Tangerat! Nästa intervall ger nytt rekord.'),false]
+}
+function renderRecords(){
+ const on=$('showPB').checked&&people.size>0
+ $('board').hidden=!on
+ if(!on)return
+ const list=[...people.values()].filter(p=>!stopped.includes(p.key)).sort((a,b)=>(a.pb<distance)-(b.pb<distance)||a.pb-b.pb)
+ $('active').textContent='Rekord · '+list.length+' aktiva'
+ const [message,win]=summary(list,distance,winUntil>0)
+ $('notice').textContent=message;$('notice').className=win?'win':''
+ $('undo').hidden=!stopped.length
+ $('undo').textContent='↶ Ångra · '+(people.get(stopped.at(-1))?.name||'')
+ const q=keyOf($('find').value.trim())
+ $('runners').replaceChildren(...list.filter(p=>p.key.includes(q)).map(p=>rowFor(p,false)))
+}
+function restartRecords(){stopped.length=0;winUntil=-1;distance=0;previousTime=0;$('find').value='';renderRecords()}
+function recordTick(k,t){
+ if(distance!==40*k){distance=40*k;winUntil=k?rows[k-1][5]+5:-1;renderRecords()}
+ if(winUntil>0&&t>=winUntil&&k<114){winUntil=-1;renderRecords()}
+}
+$('manage').onclick=()=>{entries();$('editor').showModal()}
+$('closeList').onclick=()=>$('editor').close()
+$('add').onclick=()=>{try{
+ const batch=parseNames($('names').value)
+ if(!batch.length)throw Error('Skriv ett namn och antal meter.')
+ batch.forEach(p=>people.set(p.key,p));$('names').value='';$('issue').textContent='';$('showPB').checked=true;entries();renderRecords()
+ }catch(e){$('issue').textContent=e.message}}
+$('clearList').onclick=()=>{if(confirm('Rensa alla namn och rekord?')){people.clear();restartRecords();entries()}}
+$('showPB').onchange=()=>{if($('showPB').checked&&!people.size)$('manage').click();renderRecords()}
+$('find').oninput=renderRecords
+$('undo').onclick=()=>{stopped.pop();$('find').value='';renderRecords()}
 function draw(){
 let t=a.ended?2024:a.currentTime+106.28,k=rows.filter(r=>r[5]<=t).length,[l,j,n,s,m,e]=rows[Math.min(k,113)],end=k===114,wait=t<s,back=t>=m,paused=a.paused&&a.currentTime>0&&!end
+recordTick(k,t)
 const upcoming=wait?k:k+1
 const offset=t-(rows[upcoming]?.[3]-5.55)
 if(!a.paused && enabled.checked && upcoming>0 && offset>=0 && offset<2.12){
@@ -100,8 +212,8 @@ Array.from($('bar').children).forEach((v,i)=>v.style.background=i<k?'#ffcc38':i=
 }}
 function loop(){draw();if(!a.paused)requestAnimationFrame(loop)}
 a.onplay=loop;a.onpause=a.onended=a.onseeked=draw
-$('play').onclick=async()=>{if(a.currentTime>=1916.98){a.pause();a.currentTime=0}if(a.paused){try{if(enabled.checked && !a.currentTime){voice.muted=true;voice.play().then(()=>{voice.pause();voice.currentTime=0;voice.muted=false}).catch(()=>{voice.muted=false})}await a.play()}catch{$('err').textContent='Öppna filen i Chrome eller Safari för att spela ljudet.'}}else a.pause()}
-$('reset').onclick=()=>{if(!a.currentTime||confirm('Återställa testet till början?')){a.pause();a.currentTime=0;draw()}}
+$('play').onclick=async()=>{if(a.currentTime>=1916.98){a.pause();restartRecords();a.currentTime=0}if(a.paused){try{if(enabled.checked && !a.currentTime){voice.muted=true;voice.play().then(()=>{voice.pause();voice.currentTime=0;voice.muted=false}).catch(()=>{voice.muted=false})}await a.play()}catch{$('err').textContent='Öppna filen i Chrome eller Safari för att spela ljudet.'}}else a.pause()}
+$('reset').onclick=()=>{if(!a.currentTime||confirm('Återställa testet till början?')){a.pause();restartRecords();a.currentTime=0;draw()}}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'Avsluta helskärm':'⛶ Helskärm'
 if(!document.fullscreenEnabled)$('full').hidden=true
