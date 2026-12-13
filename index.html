@@ -178,7 +178,7 @@ function parseNames(raw){
  }
  return batch
 }
-let liveMeters=0
+let liveMeters=-1
 const countdowns=new Map()
 function remainingText(pb){
  if(distance>pb)return '✓ Slagit rekord · '+fmt(pb)+' m'
@@ -274,6 +274,8 @@ let t=a.ended?2024:a.currentTime+106.28,k=rows.filter(r=>r[5]<=t).length,[l,j,n,
 const live=k*40+(end||wait?0:back?20+Math.floor(20*(t-m)/(e-m)):Math.floor(20*(t-s)/(m-s)))
 if(live!==liveMeters){
  liveMeters=live
+ $('meters').textContent=fmt(live)+' m'
+ $('left').textContent=fmt(4560-live)
  countdowns.forEach((pb,node)=>node.textContent=remainingText(pb))
 }
 recordTick(k,t)
@@ -295,7 +297,7 @@ $('time').textContent=clock(Math.max(0,Math.ceil(2023.26-t)))
 $('play').textContent=end?'↻ Kör igen':paused?'▶ Fortsätt':a.paused?'▶ Starta testet':'Ⅱ Pausa'
 if(k!==last){
 last=k;$('level').textContent=l;$('rep').innerHTML=j+'<i> / '+n+'</i>'
-$('meters').textContent=fmt(k*40)+' m';$('left').textContent=fmt(4560-k*40)
+
 $('done').textContent=k+' av 114 klara'
 Array.from($('bar').children).forEach((v,i)=>v.style.background=i<k?'#ffcc38':i===k?'#48e6ff':'')
 }}
