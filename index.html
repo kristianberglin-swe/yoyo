@@ -329,7 +329,7 @@ function setVolume(){
  $('pct').textContent=volume.value+' %'
 }
 function playMusic(){
- if(!musicOn.checked||a.currentTime>=1914)return
+ if(!musicOn.checked||a.currentTime>=1916.98)return
  music.currentTime=a.currentTime
  music.play().catch(e=>{if(e.name!=='AbortError')$('err').textContent='Musiken kunde inte starta. Testet fortsätter.'})
 }
@@ -341,7 +341,7 @@ a.addEventListener('waiting',()=>music.pause())
 a.addEventListener('playing',()=>{if(music.paused)playMusic()})
 a.addEventListener('seeked',()=>{if(!a.paused)playMusic()})
 a.addEventListener('timeupdate',()=>{
- if(!a.paused&&musicOn.checked&&!a.seeking&&!music.paused&&a.currentTime<1914&&Math.abs(music.currentTime-a.currentTime)>.35)music.currentTime=a.currentTime
+ if(!a.paused&&musicOn.checked&&!a.seeking&&!music.paused&&a.currentTime<1916.98&&Math.abs(music.currentTime-a.currentTime)>.35)music.currentTime=a.currentTime
 })
 function loop(){draw();if(!a.paused)requestAnimationFrame(loop)}
 a.onplay=loop;a.onpause=a.onended=a.onseeked=draw
